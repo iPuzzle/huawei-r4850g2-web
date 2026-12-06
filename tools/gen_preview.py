@@ -19,7 +19,7 @@ try:
 except NameError:
     HERE = os.path.join(os.getcwd(), 'tools')
 
-HEADER = os.path.normpath(os.path.join(HERE, '..', 'huawei_r4850g2_esp32', 'index_html.h'))
+HEADER = os.path.normpath(os.path.join(HERE, '..', 'src', 'index_html.h'))
 OUTDIR = os.path.normpath(os.path.join(HERE, '..', 'preview'))
 OUT    = os.path.join(OUTDIR, 'index.html')
 
@@ -143,7 +143,7 @@ except Exception as e:
     sys.stderr.write('[gen_preview] УВАГА: ' + str(e) + '\n')
 
 # ---- Сторінка налаштувань Wi-Fi/MQTT (wifi_html.h) -------------------------
-WIFI_HEADER = os.path.normpath(os.path.join(HERE, '..', 'huawei_r4850g2_esp32', 'wifi_html.h'))
+WIFI_HEADER = os.path.normpath(os.path.join(HERE, '..', 'src', 'wifi_html.h'))
 WIFI_OUT    = os.path.join(OUTDIR, 'wifi.html')
 SHIM_WIFI = '''<!-- ===== PREVIEW SHIM wifi (fetch mock; джерело: wifi_html.h) ===== -->
 <style>
