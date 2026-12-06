@@ -39,7 +39,7 @@ SHIM = '''<!-- ===== PREVIEW SHIM (згенеровано автоматично
   function rnd(a){ return (Math.random()*2-1)*a; }
   function base(){
     var mods=[1,2,3].map(function(i){
-      return {i:i, vin:230+rnd(2), hz:50+rnd(0.05), v:55.9+rnd(0.05), a:9+Math.random()*1.2,
+      return {i:i, on:(i!==2), vin:230+rnd(2), hz:50+rnd(0.05), v:55.9+rnd(0.05), a:9+Math.random()*1.2,
               t:42+Math.random()*3, rpm:4200+Math.random()*300, alm:0, acf:false, ot:false, b2:false, r8f:'',
               sn:['686875042029','70688530A1A6','2C682408351B'][i-1]||'', mdl:['R4850G2','R4850G5','R4830G2'][i-1]||'', slot:i};
     });

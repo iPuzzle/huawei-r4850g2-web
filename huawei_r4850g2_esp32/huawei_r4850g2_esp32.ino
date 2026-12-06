@@ -64,6 +64,9 @@ static const uint32_t ID_GET_REQ   = 0x108082FE;
 // відповідає на 0x108N507F своїм серійником (рег. 0x02), типом плати (0x03/0x04)
 // і слотом (0x06). Так робочі проєкти «знайомляться» з кожним модулем.
 static inline uint32_t idHandshake(uint8_t addr){ return 0x108050FEUL + ((uint32_t)addr << 16); }
+// Запис регістра на КОНКРЕТНИЙ модуль за адресою: 0x1081 80 FE, 0x1082 80 FE …
+// (ID_SET з addr=0 — broadcast на всі). Потрібно для індивідуального вкл/викл.
+static inline uint32_t idSet(uint8_t addr){ return 0x108080FEUL + ((uint32_t)addr << 16); }
 static const uint8_t  R_FAN_STATUS = 0x87;      // 0x0187: min duty / duty target / RPM
 static const uint8_t  R_DETAIL     = 0x8F;      // 0x018F: детальна аварійна інфо (коли bit2 у 0x83)
 
@@ -109,6 +112,7 @@ struct Button {
 float spVoltage = DEFAULT_VOLTAGE;     // робочий (online) setpoint напруги
 float spCurrent = DEFAULT_CURRENT;     // робочий (online) ліміт струму, СУМАРНИЙ
 bool  spOutput  = DEFAULT_OUTPUT_ON;
+bool  unitOut[MAX_UNITS + 1];          // індивідуальний дозвіл виходу на модуль (1..MAX_UNITS); майстер = spOutput
 
 float psuDefV = PSU_DEFAULT_VOLTAGE;   // дефолт, що пишемо в модулі (offline), В
 float psuDefA = PSU_DEFAULT_CURRENT;   // дефолт струму, А на модуль
@@ -130,11 +134,15 @@ void spLoad() {
   spOutput  = p.getBool ("o",  DEFAULT_OUTPUT_ON);
   psuDefV   = p.getFloat("dv", PSU_DEFAULT_VOLTAGE);
   psuDefA   = p.getFloat("da", PSU_DEFAULT_CURRENT);
+  uint32_t uo = p.getUInt("uo", 0xFFFFFFFFUL);                 // усі модулі увімкнені за замовч.
+  for (int i = 1; i <= MAX_UNITS; i++) unitOut[i] = (uo >> i) & 1;
   p.end();
 }
 void spSave() {
   Preferences p; p.begin("sp", false);
   p.putFloat("v", spVoltage); p.putFloat("a", spCurrent); p.putBool("o", spOutput);
+  uint32_t uo = 0; for (int i = 1; i <= MAX_UNITS; i++) if (unitOut[i]) uo |= (1UL << i);
+  p.putUInt("uo", uo);
   p.end();
 }
 void psuDefSave() {
@@ -250,11 +258,15 @@ void applyCurrent(float totalA) {
   Serial.printf(TR("[SET] I = %.1f А сум / %d = %.1f А/модуль (raw %u)\n", "[SET] I = %.1f A total / %d = %.1f A/module (raw %u)\n"), totalA, n, perUnit, raw);
 }
 
-void applyOutput(bool on) {
+void applyUnitOutput(uint8_t addr, bool on) {    // вихід конкретного модуля
   // standby: data[3] = 0 (увімк) / 1 (standby)
   uint8_t d[8] = { 0x01, SET_STANDBY, 0x00, (uint8_t)(on ? 0 : 1), 0, 0, 0, 0 };
-  canSend(ID_SET, d);
-  Serial.printf(TR("[SET] вихід = %s\n", "[SET] output = %s\n"), on ? TR("УВІМК", "ON") : TR("ВИМК", "OFF"));
+  canSend(idSet(addr), d);
+}
+
+void applyOutput(bool on) {   // майстер: роздати кожному модулю з урахуванням його прапора unitOut[]
+  for (uint8_t i = 1; i <= MAX_UNITS; i++) applyUnitOutput(i, on && unitOut[i]);
+  Serial.printf(TR("[SET] вихід (майстер) = %s\n", "[SET] output (master) = %s\n"), on ? TR("УВІМК", "ON") : TR("ВИМК", "OFF"));
 }
 
 void applyFanDuty(float pct) {
@@ -387,17 +399,21 @@ bool canAlive() { return unitsOnline() > 0; }
 // Перерахувати агрегат по всіх присутніх модулях
 void computeAgg() {
   Agg a;
-  float vsum = 0, insum = 0, esum = 0; int vn = 0, inn = 0;
+  float vsum = 0, insum = 0, esum = 0; int vn = 0, inn = 0, en = 0;
   for (int i = 1; i <= MAX_UNITS; i++) {
     if (!unitPresent(i)) continue;
     a.count++;
+    // Суми (неробочий модуль додає ~0, тож безпечно підсумовувати всі присутні)
     if (!isnan(u[i].outA)) a.outA += u[i].outA;
     if (!isnan(u[i].outW)) a.outW += u[i].outW;
     if (!isnan(u[i].inW))  a.inW  += u[i].inW;
     if (!isnan(u[i].maxA)) a.maxA += u[i].maxA;
-    if (!isnan(u[i].outV)) { vsum  += u[i].outV; vn++; }
-    if (!isnan(u[i].inV))  { insum += u[i].inV; inn++; }
-    if (!isnan(u[i].eff))    esum += u[i].eff;
+    // Середні — лише по модулях, що реально в роботі, інакше модуль «лише на AC»
+    // без виходу занижує усереднені покази:
+    if (!isnan(u[i].outV) && u[i].outV > AGG_OUTV_MIN) { vsum  += u[i].outV; vn++; }   // тримає вихідну шину
+    if (!isnan(u[i].inV)  && u[i].inV  >= AC_FAIL_V)    { insum += u[i].inV;  inn++; }  // реально на мережі
+    bool outputting = (!isnan(u[i].outW) && u[i].outW > AGG_OUT_MIN_W);                 // реально конвертує
+    if (outputting && !isnan(u[i].eff) && u[i].eff > 0) { esum += u[i].eff; en++; }
     if (!isnan(u[i].tOut)) a.tOut = isnan(a.tOut) ? u[i].tOut : max(a.tOut, u[i].tOut);
     if (!isnan(u[i].tIn))  a.tIn  = isnan(a.tIn)  ? u[i].tIn  : max(a.tIn,  u[i].tIn);
     if (!isnan(u[i].fanRpm))      a.fanRpm      = isnan(a.fanRpm)      ? u[i].fanRpm      : max(a.fanRpm, u[i].fanRpm);
@@ -406,7 +422,7 @@ void computeAgg() {
   }
   if (vn)  a.outV = vsum / vn;
   if (inn) a.inV  = insum / inn;
-  if (a.count) a.eff = esum / a.count;
+  if (en)  a.eff  = esum / en;          // середній ККД лише по модулях, що видають вихід
   ag = a;
 }
 
@@ -477,7 +493,7 @@ void buildStatusJson(char* buf, size_t n) {
   for (int i = 1; i <= MAX_UNITS; i++) {
     if (!unitPresent(i)) continue;
     JsonObject o = arr.add<JsonObject>();
-    o["i"]=i; o["v"]=u[i].outV; o["a"]=u[i].outA; o["t"]=u[i].tOut; o["rpm"]=u[i].fanRpm;
+    o["i"]=i; o["on"]=unitOut[i]; o["v"]=u[i].outV; o["a"]=u[i].outA; o["t"]=u[i].tOut; o["rpm"]=u[i].fanRpm;
     o["vin"]=u[i].inV; o["hz"]=u[i].inFreq;
     o["acf"]=u[i].acFail; o["ot"]=u[i].overTemp; o["alm"]=u[i].alarm;
     o["b2"]=u[i].alarmBit2;
@@ -512,6 +528,7 @@ void handleCommand(const char* json) {
   if (!strcmp(cmd, "voltage"))      { spVoltage = constrain(val, VOLT_MIN, VOLT_MAX); applyVoltage(spVoltage); markSp(); }
   else if (!strcmp(cmd, "current")) { spCurrent = constrain(val, CURR_MIN, CURR_MAX * MAX_UNITS); applyCurrent(spCurrent); markSp(); }
   else if (!strcmp(cmd, "output"))  { spOutput  = (val != 0); applyOutput(spOutput); markSp(); }
+  else if (!strcmp(cmd, "uout"))    { int i = d["i"] | 0; if (i >= 1 && i <= MAX_UNITS) { unitOut[i] = (val != 0); applyUnitOutput(i, spOutput && unitOut[i]); markSp(); } }
   else if (!strcmp(cmd, "fanmode")) { fanMode = (uint8_t)val; applyFan(); }
   else if (!strcmp(cmd, "fanduty")) { fanMode = 0; fanDutySp = constrain(val, 0.0f, 100.0f); applyFan(); }
   else if (!strcmp(cmd, "def_v"))    { psuDefV = constrain(val, VOLT_MIN, VOLT_MAX); psuDefSave(); }

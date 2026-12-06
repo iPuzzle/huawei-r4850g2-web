@@ -38,6 +38,11 @@ input[type=number]{width:94px;font-variant-numeric:tabular-nums}
 .bar{height:6px;background:#0b0e12;border-radius:3px;overflow:hidden;margin-top:10px}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 .u{display:block;margin-top:4px}
+.ubtn{font:11px/1 inherit;padding:3px 9px;border-radius:5px;border:1px solid var(--line);background:#20262e;color:var(--txt);cursor:pointer;margin-right:9px;vertical-align:1px}
+.ubtn.on{border-color:var(--ok);color:var(--ok)}.ubtn.off{border-color:var(--mut);color:var(--mut)}
+nav#nav{display:flex;gap:6px;padding:10px 16px;border-bottom:1px solid var(--line);overflow-x:auto}
+.navb{font:13px/1 inherit;font-weight:600;padding:8px 14px;border-radius:7px;border:1px solid var(--line);background:#20262e;color:var(--mut);cursor:pointer;white-space:nowrap}
+.navb.act{color:var(--txt);border-color:var(--acc)}
 button.flash{box-shadow:0 0 0 3px rgba(78,161,255,.5)}
 button{transition:transform .08s,box-shadow .18s}button:active{transform:scale(.97)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(16px);background:var(--card);border:1px solid var(--line);color:var(--txt);padding:9px 15px;border-radius:9px;font-size:13px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:50}
@@ -63,7 +68,13 @@ details.card[open] summary{margin-bottom:6px}
   <span id="conn" class="pill"><span class="dot"></span><span id="connTxt">офлайн</span></span>
   <button class="lang" id="langBtn" onclick="toggleLang()">EN</button>
 </header>
+<nav id="nav">
+  <button class="navb act" id="nav-main" onclick="showView('main')" data-i="nav_main">Панель</button>
+  <button class="navb" id="nav-settings" onclick="showView('settings')" data-i="nav_set">Налаштування</button>
+  <button class="navb" id="nav-diag" onclick="showView('diag')" data-i="nav_diag">Діагностика</button>
+</nav>
 <main>
+<div id="view-main">
 
 <div class="card">
   <h2 data-i="h_status">Статус</h2>
@@ -121,8 +132,16 @@ details.card[open] summary{margin-bottom:6px}
   <div class="foot"><span data-i="f_cur">Поточний рівень</span>: <span id="fanDuty">–</span>%</div>
 </div>
 
-<details class="card" id="setCard">
-  <summary data-i="h_set">Налаштування</summary>
+<div class="card">
+  <h2 data-i="h_conn">Статус підключень</h2>
+  <div class="foot" id="mqttLine">MQTT: –</div>
+  <div class="foot" id="diagLine" style="margin-top:6px">CAN: –</div>
+</div>
+</div><!-- /view-main -->
+
+<div id="view-settings" style="display:none">
+<div class="card" id="setCard">
+  <h2 data-i="h_set">Налаштування</h2>
 
   <div class="subh first" data-i="sub_wifi">Wi-Fi та MQTT</div>
   <div id="wcur" class="foot" style="margin-bottom:10px"></div>
@@ -168,16 +187,12 @@ details.card[open] summary{margin-bottom:6px}
     <input type="password" id="np" maxlength="64" autocomplete="new-password" data-ph="pw_ph" style="flex:1">
     <button class="pri" data-i="pw_btn" onclick="changePass()">Змінити</button>
   </div>
-</details>
-
-<div class="card">
-  <h2 data-i="h_conn">Статус підключень</h2>
-  <div class="foot" id="mqttLine">MQTT: –</div>
-  <div class="foot" id="diagLine" style="margin-top:6px">CAN: –</div>
 </div>
+</div><!-- /view-settings -->
 
-<details class="card" id="dbgCard">
-  <summary data-i="h_dbg">Діагностика CAN (trace)</summary>
+<div id="view-diag" style="display:none">
+<div class="card" id="dbgCard">
+  <h2 data-i="h_dbg">Діагностика CAN (trace)</h2>
   <div class="foot" data-i="dbg_note" style="margin:6px 0 10px">Кадри шини в реальному часі. За замовчуванням — знімок перших кадрів після старту (негоціація адрес модулів). «Записати знову» очищає й ловить новий знімок; «Рухомий» показує останні кадри безперервно.</div>
   <div class="row">
     <button id="trClrBtn" data-i="dbg_clear" onclick="traceClear()">Записати знову</button>
@@ -186,7 +201,8 @@ details.card[open] summary{margin-bottom:6px}
   </div>
   <div id="trace" class="trace em" data-i="dbg_empty">—</div>
   <div class="foot" style="margin-top:8px"><span class="rx" style="font-family:monospace">rx</span> <span data-i="dbg_rx">— від модулів</span> · <span class="tx" style="font-family:monospace">tx</span> <span data-i="dbg_tx">— від контролера</span> · <span class="neg" style="font-family:monospace">neg</span> <span data-i="dbg_neg">— негоціація адрес</span>. <span data-i="dbg_cols">Колонки: Δмс, напрям, CAN ID, addr/cmd, дані.</span></div>
-</details>
+</div>
+</div><!-- /view-diag -->
 
 </main>
 <div id="toast"></div>
@@ -202,7 +218,7 @@ const I18N={
   reapply:'перезастосовується автоматично',wifi_link:'Налаштування Wi-Fi',rpm:'об/хв',hz:'Гц',vin:'вх',vout:'вих',
   outOn:'УВІМКНЕНО — натисни, щоб вимкнути',outOff:'ВИМКНЕНО — натисни, щоб увімкнути',
   mOff:'вимкнено',mOn:'онлайн',mBad:'офлайн',tries:'спроб',
-  h_dbg:'Діагностика CAN (trace)',dbg_note:'Кадри шини в реальному часі. За замовчуванням — знімок перших кадрів після старту (негоціація адрес модулів). «Записати знову» очищає й ловить новий знімок; «Рухомий» показує останні кадри безперервно.',dbg_clear:'Записати знову',dbg_roll:'Рухомий',dbg_roll_on:'Рухомий ✓',dbg_empty:'—',dbg_cols:'Колонки: Δмс, напрям, CAN ID, addr/cmd, дані.',dbg_frozen:'знімок зафіксовано',dbg_rec:'запис…',dbg_rolling:'рухомий',dbg_quiet:'тихий старт',dbg_frames:'кадрів',dbg_wait:'очікування кадрів…',dbg_rx:'— від модулів',dbg_tx:'— від контролера',dbg_neg:'— негоціація адрес',m_slot:'слот',
+  h_dbg:'Діагностика CAN (trace)',dbg_note:'Кадри шини в реальному часі. За замовчуванням — знімок перших кадрів після старту (негоціація адрес модулів). «Записати знову» очищає й ловить новий знімок; «Рухомий» показує останні кадри безперервно.',dbg_clear:'Записати знову',dbg_roll:'Рухомий',dbg_roll_on:'Рухомий ✓',dbg_empty:'—',dbg_cols:'Колонки: Δмс, напрям, CAN ID, addr/cmd, дані.',dbg_frozen:'знімок зафіксовано',dbg_rec:'запис…',dbg_rolling:'рухомий',dbg_quiet:'тихий старт',dbg_frames:'кадрів',dbg_wait:'очікування кадрів…',dbg_rx:'— від модулів',dbg_tx:'— від контролера',dbg_neg:'— негоціація адрес',m_slot:'слот',u_on:'ВКЛ',u_off:'ВИМК',nav_main:'Панель',nav_set:'Налаштування',nav_diag:'Діагностика',
   e_n4:'timeout',e_n3:'з\'єднання втрачено',e_n2:'TCP не вдався (IP/порт)',e_n1:'вимкнено',e_1:'протокол',e_2:'client id',e_3:'недоступний',e_4:'логін/пароль',e_5:'ACL'},
  en:{online:'online',offline:'offline',h_status:'Status',l_outV:'Output voltage',l_outA:'Output current',l_outW:'Output power',l_inV:'Input voltage',l_inW:'Input power',l_eff:'Efficiency',l_tOut:'Output temp.',l_tIn:'Input temp.',l_units:'Modules online',
   u_V:'V',u_A:'A',u_W:'W',h_units:'Modules',h_volt:'Voltage',h_curr:'Current limit (total, all modules)',set:'Apply',h_out:'Output',h_fan:'Fan',
@@ -213,7 +229,7 @@ const I18N={
   reapply:'re-applied automatically',wifi_link:'Wi-Fi settings',rpm:'rpm',hz:'Hz',vin:'in',vout:'out',
   outOn:'ON — tap to turn off',outOff:'OFF — tap to turn on',
   mOff:'disabled',mOn:'online',mBad:'offline',tries:'tries',
-  h_dbg:'CAN diagnostics (trace)',dbg_note:'Live bus frames. By default a snapshot of the first frames after boot (module address negotiation). “Record again” clears and captures a fresh snapshot; “Rolling” shows the latest frames continuously.',dbg_clear:'Record again',dbg_roll:'Rolling',dbg_roll_on:'Rolling ✓',dbg_empty:'—',dbg_cols:'Columns: Δms, dir, CAN ID, addr/cmd, data.',dbg_frozen:'snapshot frozen',dbg_rec:'recording…',dbg_rolling:'rolling',dbg_quiet:'quiet start',dbg_frames:'frames',dbg_wait:'waiting for frames…',dbg_rx:'— from modules',dbg_tx:'— from controller',dbg_neg:'— address negotiation',m_slot:'slot',
+  h_dbg:'CAN diagnostics (trace)',dbg_note:'Live bus frames. By default a snapshot of the first frames after boot (module address negotiation). “Record again” clears and captures a fresh snapshot; “Rolling” shows the latest frames continuously.',dbg_clear:'Record again',dbg_roll:'Rolling',dbg_roll_on:'Rolling ✓',dbg_empty:'—',dbg_cols:'Columns: Δms, dir, CAN ID, addr/cmd, data.',dbg_frozen:'snapshot frozen',dbg_rec:'recording…',dbg_rolling:'rolling',dbg_quiet:'quiet start',dbg_frames:'frames',dbg_wait:'waiting for frames…',dbg_rx:'— from modules',dbg_tx:'— from controller',dbg_neg:'— address negotiation',m_slot:'slot',u_on:'ON',u_off:'OFF',nav_main:'Dashboard',nav_set:'Settings',nav_diag:'Diagnostics',
   e_n4:'timeout',e_n3:'connection lost',e_n2:'TCP failed (IP/port)',e_n1:'disabled',e_1:'protocol',e_2:'client id',e_3:'unavailable',e_4:'login/password',e_5:'ACL'}
 };
 let lang='uk', last=null, connOn=false;
@@ -235,12 +251,13 @@ let toastT;
 function toast(msg,ok){var el=document.getElementById('toast');if(!el)return;el.textContent=msg;el.className='show '+(ok?'ok':'bad');clearTimeout(toastT);toastT=setTimeout(function(){el.className=''},1600);}
 function connect(){
   ws=new WebSocket('ws://'+location.host+'/ws');
-  ws.onopen =()=>{ setConn(true); var dc=document.getElementById('dbgCard'); if(dc&&dc.open) tsend('trace',1); };
+  ws.onopen =()=>{ setConn(true); if(curView==='diag') tsend('trace',1); };
   ws.onclose=()=>{setConn(false);setTimeout(connect,1500)};
   ws.onmessage=e=>{ const m=JSON.parse(e.data); if(m.tr) renderTrace(m.tr); else update(m); };
 }
 function setConn(o){connOn=o;var p=document.getElementById('conn');p.className='pill '+(o?'ok':'bad');document.getElementById('connTxt').textContent=o?t('online'):t('offline');}
 function send(cmd,value){ if(ws&&ws.readyState==1){ ws.send(JSON.stringify({cmd,value})); toast(t('sent'),true); } else toast(t('nolink'),false); }
+function uout(i,v){ if(ws&&ws.readyState==1){ ws.send(JSON.stringify({cmd:'uout',i:i,value:v})); toast(t('sent'),true); } else toast(t('nolink'),false); }
 function f(x,d=1){return (x==null||isNaN(x))?'–':Number(x).toFixed(d)}
 function doUpdate(){
   var fi=document.getElementById('fwFile');
@@ -276,10 +293,12 @@ function update(s){
     uList.innerHTML = s.u.map(x=>{
       const alm = x.alm ? ' · alm '+(x.alm>>>0).toString(16) : '';
       const fl = (x.acf?' ⚠AC':'')+(x.ot?' ⚠HOT':'')+(x.b2?' ⚠BIT2'+(x.r8f?' 0x18F:'+x.r8f:''):'');
+      const on = x.on!==false;
+      const ob = '<button class="ubtn '+(on?'on':'off')+'" onclick="uout('+x.i+','+(on?0:1)+')">'+t(on?'u_on':'u_off')+'</button>';
       const base = '#'+x.i+':  '+t('vin')+' '+f(x.vin)+' '+t('u_V')+' '+f(x.hz)+' '+t('hz')+'  →  '+t('vout')+' '+f(x.v)+' '+t('u_V')+' / '+f(x.a)+' '+t('u_A')+' · '+f(x.t,0)+' °C · '+f(x.rpm,0)+' '+t('rpm')+alm;
       const idp=[]; if(x.mdl)idp.push(x.mdl.trim()); if(x.sn)idp.push('SN '+x.sn); if(x.slot!=null)idp.push(t('m_slot')+' '+x.slot);
       const idl = idp.length ? '<div class="foot" style="margin:2px 0 0;font-family:monospace">'+idp.join(' · ')+'</div>' : '';
-      return '<div class="u">'+base + (fl ? ' <b style="color:var(--bad)">'+fl+'</b>' : '')+idl+'</div>';
+      return '<div class="u">'+ob+base + (fl ? ' <b style="color:var(--bad)">'+fl+'</b>' : '')+idl+'</div>';
     }).join('');
   } else uSec.style.display='none';
   outState = !!s.output;
@@ -348,7 +367,23 @@ function mqttSave(){
   fetch('/api/mqtt',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body})
     .then(r=>r.json()).then(j=>toast(j.ok?t('m_saved'):t('w_err_'+(j.err||'net')),!!j.ok)).catch(()=>toast(t('w_err_net'),false));
 }
-document.getElementById('setCard').addEventListener('toggle',function(){ if(this.open && !this._loaded){ this._loaded=1; wscan(); } });
+// --- Навігація: окремі сторінки Панель / Налаштування / Діагностика ---
+var curView='main';
+function showView(v){
+  if(v!=='main'&&v!=='settings'&&v!=='diag') v='main';
+  curView=v;
+  ['main','settings','diag'].forEach(function(n){
+    var el=document.getElementById('view-'+n); if(el) el.style.display=(n===v)?'':'none';
+    var nb=document.getElementById('nav-'+n); if(nb) nb.className='navb'+(n===v?' act':'');
+  });
+  if(v==='settings' && !window._wscanned){ window._wscanned=1; wscan(); }
+  if(v==='diag'){ tsend('trace',1); var el=document.getElementById('trace'); if(el&&el.classList.contains('em')) el.textContent=t('dbg_wait'); }
+  else tsend('trace',0);
+  try{ location.hash=(v==='main')?'#/':('#/'+v); }catch(e){}
+  try{ window.scrollTo(0,0); }catch(e){}
+}
+function routeFromHash(){ showView((location.hash||'').replace(/^#\/?/,'')); }
+window.addEventListener('hashchange',routeFromHash);
 // --- Debug / CAN trace ---
 let traceRolling=false;
 function tsend(cmd,value){ if(ws&&ws.readyState==1) ws.send(JSON.stringify({cmd,value})); }
@@ -380,7 +415,7 @@ function renderTrace(tr){
 }
 function traceClear(){ tsend('trace_clear',1); const el=document.getElementById('trace'); el.className='trace em'; el.textContent=t('dbg_wait'); }
 function traceRoll(){ traceRolling=!traceRolling; tsend('trace_roll',traceRolling?1:0); }
-document.getElementById('dbgCard').addEventListener('toggle',function(){ tsend('trace',this.open?1:0); if(this.open){ const el=document.getElementById('trace'); if(el.classList.contains('em')) el.textContent=t('dbg_wait'); } });
+routeFromHash();
 document.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash');setTimeout(function(){b.classList.remove('flash')},350);});
 applyLang();
 connect();
