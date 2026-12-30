@@ -189,6 +189,10 @@ details.card[open] summary{margin-bottom:6px}
     <input type="password" id="np" maxlength="64" autocomplete="new-password" data-ph="pw_ph" style="flex:1">
     <button class="pri" data-i="pw_btn" onclick="changePass()">Змінити</button>
   </div>
+
+  <div class="subh" data-i="h_rb">Перезавантаження</div>
+  <div class="foot" data-i="rb_note" style="margin-bottom:12px">Лише перезапуск контролера: нічого не зберігається й не записується в модулі.</div>
+  <button style="width:100%" data-i="rb_btn" onclick="reboot()">Перезавантажити контролер</button>
 </div>
 </div><!-- /view-settings -->
 
@@ -216,6 +220,7 @@ const I18N={
   f_auto:'Авто',f_man:'Ручний',f_max:'Макс',f_cur:'Поточний рівень',h_def:'Дефолтні значення модулів',def_hint:'Записуються в памʼять модулів; діють при старті без контролера.',d_v:'Напруга',d_a:'Струм',d_au:'А/модуль',d_write:'Записати в модулі',sent:'Надіслано',nolink:'Немає звʼязку',
   h_fw:'Оновлення прошивки',fw_note:'Виберіть firmware.bin і натисніть «Оновити». Після запису пристрій перезавантажиться.',fw_btn:'Оновити',fw_prog:'Завантаження',fw_ok:'Прошивку записано, перезапуск…',fw_err:'Помилка оновлення',nofile:'Оберіть файл .bin',
   h_pw:'Пароль доступу',pw_note:'Логін: admin. Пароль — мінімум 6 символів. Після зміни пристрій перезавантажиться.',pw_ph:'Новий пароль',pw_btn:'Змінити',pw_ok:'Пароль змінено, перезапуск…',pw_err:'Помилка',pw_short:'Мінімум 6 символів',
+  h_rb:'Перезавантаження',rb_note:'Лише перезапуск контролера: нічого не зберігається й не записується в модулі.',rb_btn:'Перезавантажити контролер',rb_confirm:'Перезавантажити контролер?',rb_ok:'Перезавантаження…',
   h_set:'Налаштування',h_conn:'Статус підключень',sub_wifi:'Wi-Fi та MQTT',w_scan:'Знайти мережі',w_save:'Зберегти Wi-Fi і перезавантажити',w_forget:'Забути мережу',w_cur:'Поточна',w_ap:'Режим точки доступу',w_none:'Мереж не знайдено',w_scanning:'Пошук…',w_saved:'Збережено. Перезавантаження…',w_confirm:'Забути збережену мережу й перезавантажитись?',w_err_ssid:'SSID: 1–32 символи',w_err_pass:'Пароль: 8–63 символи або порожній',w_err_mqtt:'MQTT: поля до 64 символів',w_err_port:'MQTT: порт 1–65535',w_err_net:'Помилка звʼязку',ph_ssid:'Назва мережі (SSID)',ph_wpass:'Пароль Wi-Fi (порожній = відкрита)',ph_mh:'MQTT хост (порожній = вимкнено)',ph_mu:'MQTT логін (порожній = анонімно)',ph_mp:'MQTT пароль (порожній = лишити)',m_save:'Зберегти MQTT',m_saved:'MQTT збережено',m_note:'Застосовується одразу, без перезавантаження.',
   reapply:'перезастосовується автоматично',wifi_link:'Налаштування Wi-Fi',rpm:'об/хв',hz:'Гц',vin:'вх',vout:'вих',
   outOn:'УВІМКНЕНО — натисни, щоб вимкнути',outOff:'ВИМКНЕНО — натисни, щоб увімкнути',
@@ -227,6 +232,7 @@ const I18N={
   f_auto:'Auto',f_man:'Manual',f_max:'Max',f_cur:'Current level',h_def:'Module default values',def_hint:'Written into the modules; used when they start without the controller.',d_v:'Voltage',d_a:'Current',d_au:'A/module',d_write:'Write to modules',sent:'Sent',nolink:'No link',
   h_fw:'Firmware update',fw_note:'Pick firmware.bin and press Update. The device reboots after flashing.',fw_btn:'Update',fw_prog:'Uploading',fw_ok:'Firmware written, rebooting…',fw_err:'Update failed',nofile:'Choose a .bin file',
   h_pw:'Access password',pw_note:'Username: admin. Password — at least 6 characters. The device reboots after the change.',pw_ph:'New password',pw_btn:'Change',pw_ok:'Password changed, rebooting…',pw_err:'Error',pw_short:'At least 6 characters',
+  h_rb:'Reboot',rb_note:'Restarts the controller only: nothing is saved or written to the modules.',rb_btn:'Reboot controller',rb_confirm:'Reboot the controller?',rb_ok:'Rebooting…',
   h_set:'Settings',h_conn:'Connection status',sub_wifi:'Wi-Fi & MQTT',w_scan:'Scan networks',w_save:'Save Wi-Fi & reboot',w_forget:'Forget network',w_cur:'Current',w_ap:'Access point mode',w_none:'No networks found',w_scanning:'Scanning…',w_saved:'Saved. Rebooting…',w_confirm:'Forget the saved network and reboot?',w_err_ssid:'SSID: 1–32 characters',w_err_pass:'Password: 8–63 chars or empty',w_err_mqtt:'MQTT: fields up to 64 chars',w_err_port:'MQTT: port 1–65535',w_err_net:'Connection error',ph_ssid:'Network name (SSID)',ph_wpass:'Wi-Fi password (empty = open)',ph_mh:'MQTT host (empty = disabled)',ph_mu:'MQTT username (empty = anonymous)',ph_mp:'MQTT password (empty = keep)',m_save:'Save MQTT',m_saved:'MQTT saved',m_note:'Applied immediately, no reboot.',
   reapply:'re-applied automatically',wifi_link:'Wi-Fi settings',rpm:'rpm',hz:'Hz',vin:'in',vout:'out',
   outOn:'ON — tap to turn off',outOff:'OFF — tap to turn on',
@@ -368,6 +374,11 @@ function mqttSave(){
   var body='mh='+encodeURIComponent(mh.value)+'&mt='+encodeURIComponent(mt.value)+'&mu='+encodeURIComponent(mu.value)+'&mp='+encodeURIComponent(mp.value);
   fetch('/api/mqtt',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body})
     .then(r=>r.json()).then(j=>toast(j.ok?t('m_saved'):t('w_err_'+(j.err||'net')),!!j.ok)).catch(()=>toast(t('w_err_net'),false));
+}
+function reboot(){
+  if(!confirm(t('rb_confirm'))) return;
+  fetch('/api/reboot',{method:'POST'})
+    .then(r=>r.json()).then(j=>toast(j.ok?t('rb_ok'):t('w_err_net'),!!j.ok)).catch(()=>toast(t('w_err_net'),false));
 }
 // --- Навігація: окремі сторінки Панель / Налаштування / Діагностика ---
 var curView='main';

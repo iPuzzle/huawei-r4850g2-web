@@ -1,6 +1,20 @@
 #include "app.h"
 
 // mqtt.cpp — MQTT-клієнт і Home Assistant Discovery
+//
+// Увесь обмін із брокером (connect / publish / loop) іде у ВЛАСНІЙ задачі FreeRTOS
+// (mqttTask). Мережеві виклики PubSubClient блокуючі: connect до недоступного хоста
+// висить ~3 с, запис у «завислий» сокет — до 10 с. Поки це жило в loop(), зниклий
+// брокер зупиняв опитування CAN, веб і OLED. Тепер він гальмує лише цю задачу.
+// Клієнт навмисно static: решта коду з ним напряму не працює, а лише просить —
+// mqttPublishState() (прапорець) і mqttApplyLive() (конфігурація через чергу).
+struct MqttCfg { bool on; uint16_t port; char host[65], user[65], pass[65]; };
+
+static WiFiClient    wifiClient;
+static PubSubClient  mqtt(wifiClient);
+static QueueHandle_t mqttCfgQ = nullptr;      // довжина 1: остання конфігурація брокера
+static volatile bool mqttStateReq = false;    // хтось просить опублікувати стан
+
 void haSensor(const char* id, const char* name, const char* unit,
               const char* devclass, const char* jsonKey) {
   JsonDocument c;
@@ -216,7 +230,7 @@ void mqttPublishDiscovery() {
   haSensor("t_in",  "Input temperature",  "°C", "temperature", "tIn");
   haSensor("units", "Units online",         "",  "",            "units");
   haNumber("set_v", "Set voltage", "V", "spV", "voltage", VOLT_MIN, VOLT_MAX, 0.1);
-  haNumber("set_a", "Set current", "A", "spA", "current", CURR_MIN, CURR_MAX, 0.5);
+  haNumber("set_a", "Set current", "A", "spA", "current", CURR_MIN, CURR_MAX * MAX_UNITS, 0.5);
   haSwitch();
   // вентилятор
   haSensor("fan_rpm", "Fan RPM", "rpm", "", "fanRpm");
@@ -231,9 +245,12 @@ void mqttPublishDiscovery() {
   haNumber("def_a", "Default current", "A", "defA", "def_a", 0, CURR_MAX, 0.5);
 }
 
-void mqttPublishState() {
-  if (!mqtt.connected()) return;
-  char buf[1536];
+// Запит на публікацію стану. Викликається з будь-якої задачі (loop, веб, кнопки) і
+// нічого не чекає: саму публікацію виконує задача MQTT.
+void mqttPublishState() { mqttStateReq = true; }
+
+static void mqttPublishStateNow() {             // лише із задачі MQTT
+  static char buf[1536];
   buildStatusJson(buf, sizeof(buf));
   mqtt.publish(stateTopic.c_str(), buf, true);
   mqttPubCount++;
@@ -274,33 +291,73 @@ const char* mqttErr(int s) {
   }
 }
 
-void mqttReconnect() {
-  static unsigned long last = 0;
-  if (WiFi.status() != WL_CONNECTED) return;            // без мережі не лізем конектитись
-  if (mqtt.connected() || millis() - last < 5000) return;
-  last = millis();
-  Serial.printf(TR("[MQTT] конект до %s:%d ...\n", "[MQTT] connecting to %s:%d ...\n"), mqttHost.c_str(), mqttPort);
-  bool ok = (mqttUser.length() == 0)                    // порожній логін = анонімно
+static void mqttConnectTry(const MqttCfg& c) {  // лише із задачі MQTT; може блокувати її на кілька секунд
+  Serial.printf(TR("[MQTT] конект до %s:%d ...\n", "[MQTT] connecting to %s:%d ...\n"), c.host, c.port);
+  bool ok = (c.user[0] == 0)                            // порожній логін = анонімно
               ? mqtt.connect(HOSTNAME)
-              : mqtt.connect(HOSTNAME, mqttUser.c_str(), mqttPass.c_str());
+              : mqtt.connect(HOSTNAME, c.user, c.pass);
   if (ok) {
     mqttReconnects++;
     Serial.println(TR("[MQTT] під'єднано", "[MQTT] connected"));
     mqtt.subscribe((baseTopic + "/set/#").c_str());
     mqttPublishDiscovery();
     for (int i = 1; i <= MAX_UNITS; i++) discPublished[i] = false;  // перевидати per-unit
-    mqttPublishState();
+    mqttStateReq = true;
   } else {
     Serial.printf(TR("[MQTT] помилка: state=%d (%s)\n", "[MQTT] error: state=%d (%s)\n"), mqtt.state(), mqttErr(mqtt.state()));
   }
 }
 
-void mqttApplyLive() {
-  if (mqtt.connected()) mqtt.disconnect();
-  if (mqttOn()) {
-    mqtt.setServer(mqttHost.c_str(), mqttPort);
-    mqtt.setBufferSize(2048);
-    mqtt.setSocketTimeout(2);
-    mqtt.setCallback(mqttCallback);
+static void mqttTask(void*) {
+  static MqttCfg cfg, in;                 // cfg.host живе постійно: PubSubClient зберігає лише вказівник
+  unsigned long lastTry = 0; bool tried = false;
+  mqtt.setBufferSize(2048);
+  mqtt.setSocketTimeout(2);
+  mqtt.setCallback(mqttCallback);
+  for (;;) {
+    if (xQueueReceive(mqttCfgQ, &in, 0) == pdTRUE) {    // нові налаштування: старт або /api/mqtt
+      if (mqtt.connected()) mqtt.disconnect();
+      cfg = in;
+      if (cfg.on) mqtt.setServer(cfg.host, cfg.port);
+      tried = false;                                    // підключатись одразу, не чекаючи 5 с
+    }
+    if (cfg.on) {
+      if (!mqtt.connected()) {
+        // без мережі не лізем конектитись; повторна спроба — раз на 5 с
+        if (WiFi.status() == WL_CONNECTED && (!tried || millis() - lastTry >= 5000)) {
+          tried = true; lastTry = millis();
+          mqttConnectTry(cfg);
+        }
+      } else if (mqtt.loop()) {                         // false = зʼєднання щойно втрачено
+        for (int i = 1; i <= MAX_UNITS; i++)            // per-unit (фазні) сенсори для щойно виявлених модулів
+          if (unitPresent(i) && !discPublished[i]) publishUnitDiscovery(i);
+        if (mqttStateReq) { mqttStateReq = false; mqttPublishStateNow(); }
+      }
+    }
+    mqttConnected = cfg.on && mqtt.connected();         // копії для дашборду: інші задачі клієнта не чіпають
+    mqttState     = mqtt.state();
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
+}
+
+// Передати задачі MQTT поточні налаштування (глобали mqttHost/Port/User/Pass).
+// Викликати після mqttConfigLoad(): задача сама розірве старе зʼєднання й
+// підключиться з новими параметрами — без перезавантаження.
+void mqttApplyLive() {
+  if (!mqttCfgQ) return;
+  MqttCfg c = {};
+  c.on = mqttOn(); c.port = mqttPort;
+  strlcpy(c.host, mqttHost.c_str(), sizeof(c.host));
+  strlcpy(c.user, mqttUser.c_str(), sizeof(c.user));
+  strlcpy(c.pass, mqttPass.c_str(), sizeof(c.pass));
+  xQueueOverwrite(mqttCfgQ, &c);
+}
+
+// Запуск задачі MQTT (один раз із setup(), після mqttConfigLoad()). Те саме ядро й
+// пріоритет, що в loop(): планувальник ділить між ними час, тож loop() не стоїть.
+void mqttBegin() {
+  mqttCfgQ = xQueueCreate(1, sizeof(MqttCfg));
+  if (!mqttCfgQ) return;
+  mqttApplyLive();
+  xTaskCreatePinnedToCore(mqttTask, "mqtt", 8192, nullptr, 1, nullptr, ARDUINO_RUNNING_CORE);
 }

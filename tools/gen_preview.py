@@ -99,7 +99,7 @@ SHIM = '''<!-- ===== PREVIEW SHIM (згенеровано автоматично
   window.fetch=function(u,o){u=String(u);
     function R(ob){return Promise.resolve({ok:true,status:200,json:function(){return Promise.resolve(ob);},text:function(){return Promise.resolve(JSON.stringify(ob));}});}
     if(u.indexOf('/wifi/scan')>=0)return R({ap:false,stored:true,cur:'MyHomeWiFi_5G',mh:'192.168.0.198',mt:1883,mu:'mqtt_user',scanning:false,nets:[{ssid:'MyHomeWiFi_5G',rssi:-47,enc:true},{ssid:'Office-Guest',rssi:-66,enc:false},{ssid:'Neighbor_2.4',rssi:-75,enc:true}]});
-    if(u.indexOf('/wifi/save')>=0||u.indexOf('/wifi/forget')>=0||u.indexOf('/api/password')>=0||u.indexOf('/api/mqtt')>=0)return R({ok:true});
+    if(u.indexOf('/wifi/save')>=0||u.indexOf('/wifi/forget')>=0||u.indexOf('/api/password')>=0||u.indexOf('/api/mqtt')>=0||u.indexOf('/api/reboot')>=0)return R({ok:true});
     return _of?_of.apply(this,arguments):R({});
   };
   setInterval(push, 1500);

@@ -85,7 +85,7 @@ pio run -e esp32dev_ota -t upload    # мережеве оновлення (Ardu
 
 Дашборд складається з карток: **Статус** (плитки показників), **Модулі** (per-unit/per-phase), **Напруга**, **Ліміт струму**, **Вихід**, **Вентилятор**, згортувана **Налаштування** (Wi-Fi та MQTT, дефолтні значення модулів, оновлення прошивки, пароль доступу) і окрема **Статус підключень** (MQTT, CAN) унизу.
 
-HTTP-маршрути: `/` (дашборд або, в AP, сторінка налаштування), `/dashboard`, `/wifi` + `/wifi/scan|save|forget`, `/api/mqtt` (зберегти MQTT без ребуту), `/api/password`, `/update` (OTA), WebSocket `/ws`. У режимі STA усе під Basic Auth.
+HTTP-маршрути: `/` (дашборд або, в AP, сторінка налаштування), `/dashboard`, `/wifi` + `/wifi/scan|save|forget`, `/api/mqtt` (зберегти MQTT без ребуту), `/api/password`, `/api/reboot` (перезавантаження без запису значень), `/update` (OTA), WebSocket `/ws`. У режимі STA усе під Basic Auth.
 
 ### Налаштування (`config.h`)
 
@@ -243,7 +243,7 @@ pio run -e esp32dev_ota -t upload    # network update (ArduinoOTA; password = we
 
 The dashboard is a set of cards: **Status** (tiles), **Modules** (per-unit/per-phase), **Voltage**, **Current limit**, **Output**, **Fan**, a collapsible **Settings** (Wi-Fi & MQTT, module default values, firmware update, access password) and a separate **Connection status** (MQTT, CAN) at the bottom.
 
-HTTP routes: `/` (dashboard, or the setup page in AP), `/dashboard`, `/wifi` + `/wifi/scan|save|forget`, `/api/mqtt` (save MQTT without reboot), `/api/password`, `/update` (OTA), WebSocket `/ws`. In STA mode everything is behind Basic Auth.
+HTTP routes: `/` (dashboard, or the setup page in AP), `/dashboard`, `/wifi` + `/wifi/scan|save|forget`, `/api/mqtt` (save MQTT without reboot), `/api/password`, `/api/reboot` (plain reboot, nothing is written), `/update` (OTA), WebSocket `/ws`. In STA mode everything is behind Basic Auth.
 
 ### Configuration (`config.h`)
 

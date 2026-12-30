@@ -64,9 +64,10 @@ extern float fanDutySp; extern uint8_t fanMode;
 extern unsigned long oledFlash;
 extern bool spDirty; extern unsigned long spDirtyAt;
 extern AsyncWebServer server; extern AsyncWebSocket ws; extern AsyncAuthenticationMiddleware webAuth;
-extern bool otaReady; extern WiFiClient wifiClient; extern bool apMode; extern DNSServer dnsServer;
+extern bool otaReady; extern bool apMode; extern DNSServer dnsServer;
 extern String mqttHost, mqttUser, mqttPass; extern uint16_t mqttPort; extern unsigned long restartAt;
-extern PubSubClient mqtt; extern uint32_t mqttReconnects, mqttPubCount, mqttCmdCount;
+extern volatile bool mqttConnected; extern volatile int mqttState;   // сам клієнт — лише в mqtt.cpp (задача MQTT)
+extern uint32_t mqttReconnects, mqttPubCount, mqttCmdCount;
 extern const char* canStateStr; extern uint32_t canTxFail, canBusOff; extern int canTxErrCnt, canRxErrCnt;
 extern char lastErr[]; extern unsigned long lastErrMs;
 extern unsigned long canQuietUntil; extern bool canStarted;
@@ -103,7 +104,7 @@ void haUnitBinary(int i, const char* key, const char* name, const char* devclass
 void haUnitText(int i, const char* key, const char* name, const char* attr);
 void haUnitSwitch(int i); void publishUnitDiscovery(int i); void mqttPublishDiscovery();
 void mqttPublishState(); void mqttCallback(char* topic, byte* payload, unsigned int len);
-const char* mqttErr(int s); void mqttReconnect();
+const char* mqttErr(int s); void mqttBegin();
 void oledInit(); void oledDraw(); void buttonsInit(); void buttonsPoll();
 bool wifiStored(); bool wifiLoad(String& ssid, String& pass);
 void wifiSave(const String& ssid, const String& pass); void wifiForget();

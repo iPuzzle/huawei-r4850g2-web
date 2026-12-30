@@ -15,18 +15,18 @@ uint8_t fanMode   = FAN_MODE_DEFAULT;
 unsigned long oledFlash = 0;
 bool spDirty = false; unsigned long spDirtyAt = 0;
 
-// ---- Мережа / веб / MQTT (порядок важливий: wifiClient до mqtt, baseTopic до stateTopic) ----
+// ---- Мережа / веб / MQTT (порядок важливий: baseTopic до stateTopic) ----
 AsyncWebServer server(80);
 AsyncWebSocket ws("/ws");
 AsyncAuthenticationMiddleware webAuth;
 bool otaReady = false;
-WiFiClient wifiClient;
 bool apMode = false;
 DNSServer dnsServer;
 String mqttHost = MQTT_HOST, mqttUser, mqttPass;
 uint16_t mqttPort = MQTT_PORT;
 unsigned long restartAt = 0;
-PubSubClient mqtt(wifiClient);
+volatile bool mqttConnected = false;       // стан зʼєднання з брокером — оновлює задача MQTT (mqtt.cpp)
+volatile int  mqttState = MQTT_DISCONNECTED;
 uint32_t mqttReconnects = 0, mqttPubCount = 0, mqttCmdCount = 0;
 String baseTopic  = String(MQTT_BASE);
 String stateTopic = baseTopic + "/state";

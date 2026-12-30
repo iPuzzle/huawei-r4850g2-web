@@ -31,8 +31,8 @@ void buildStatusJson(char* buf, size_t n) {
     if (unitPresent(i) && (u[i].acFail || u[i].overTemp)) psuAlarm = true;
   doc["psuAlarm"] = psuAlarm;
   JsonObject mq = doc["mqtt"].to<JsonObject>();
-  mq["on"]=mqttOn(); mq["conn"]=mqtt.connected();
-  mq["st"]=mqtt.state();
+  mq["on"]=mqttOn(); mq["conn"]=(bool)mqttConnected;
+  mq["st"]=(int)mqttState;
   mq["rc"]=mqttReconnects; mq["pub"]=mqttPubCount; mq["cmd"]=mqttCmdCount;
   JsonObject dg = doc["diag"].to<JsonObject>();
   dg["can"]=canStateStr; dg["txe"]=canTxErrCnt; dg["rxe"]=canRxErrCnt;
@@ -225,6 +225,13 @@ void wifiRoutes() {
     mqttApplyLive();                                // застосувати без перезавантаження
     Serial.println(TR("[MQTT] налаштування оновлено (без ребуту)", "[MQTT] settings updated (no reboot)"));
     r->send(200, "application/json", "{\"ok\":true}");
+  }); if (guard) h.addMiddleware(&webAuth); }
+
+  // Просте перезавантаження контролера: нічого не пишемо ні в NVS, ні в модулі.
+  { auto& h = server.on("/api/reboot", HTTP_POST, [](AsyncWebServerRequest* r) {
+    Serial.println(TR("[WEB] перезавантаження за запитом", "[WEB] reboot requested"));
+    r->send(200, "application/json", "{\"ok\":true}");
+    restartAt = millis() + 1500;
   }); if (guard) h.addMiddleware(&webAuth); }
 
   // OTA через браузер: завантаження firmware.bin, потім перезавантаження

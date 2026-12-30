@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### Виправлено
+- **Недоступний MQTT-брокер більше не зупиняє контролер.** Обмін із брокером винесено з `loop()` в окрему задачу FreeRTOS. Раніше кожна спроба підключення до вимкненого хоста блокувала головний цикл на ~3 с із кожних 5 (а запис у «завислий» сокет — до 10 с): зупинялось опитування CAN, вебінтерфейс і OLED, губились відповіді модулів. Команда з вебінтерфейсу в такий момент могла ще й спричинити перезапуск по watchdog.
+
+### Додано
+- Аварійний перезапуск (паніка / watchdog / brownout) одразу після старту потрапляє в «Останню помилку» на дашборді та в Home Assistant.
+- Кнопка **«Перезавантажити контролер»** у «Налаштуваннях» (`POST /api/reboot`): лише перезапуск, без запису значень у NVS чи в модулі.
+
 ## [0.3.0] — 2026-11-14
 
 ### Додано
@@ -56,6 +63,10 @@
 ---
 
 ## English summary
+
+### [Unreleased]
+- **Fixed:** an unreachable MQTT broker no longer stalls the controller — the MQTT client now runs in its own FreeRTOS task instead of `loop()`. Connecting to a powered-off host used to block the main loop for ~3 s out of every 5 (and writes to a stalled socket for up to 10 s), freezing CAN polling, the web UI and the OLED; a web command at that moment could also trip the watchdog.
+- **Added:** an abnormal restart (panic / watchdog / brownout) is reported as "Last error" right after boot; a "Reboot controller" button in Settings (`POST /api/reboot`) that only restarts, writing nothing to NVS or the modules.
 
 ### [0.3.0] — 2026-11-14
 - **Added:** CAN quiet start (`CAN_QUIET_START_MS`) so modules self-assign addresses on a silent bus; renegotiation pause (`CAN_NEG_QUIET_MS`) that mutes the controller on `30 01/30 02` frames — fixes "only the first module is seen" on hot-join; handshake query (`0x108N50FE`) reading each module's serial/board-type/slot, shown as `type · SN · slot` in the Modules card; a "CAN diagnostics (trace)" debug section (ring buffer of bus frames, rx/tx/neg colouring, boot-snapshot and rolling modes).

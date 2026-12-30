@@ -5,6 +5,19 @@ void setup() {
   Serial.begin(115200);
   delay(200);
 
+  // Аварійний перезапуск (паніка / watchdog / просідання живлення) показуємо як
+  // «останню помилку»: видно на дашборді та в HA без серійного монітора.
+  const char* why = nullptr;
+  switch (esp_reset_reason()) {
+    case ESP_RST_PANIC:    why = "panic";         break;
+    case ESP_RST_INT_WDT:  why = "int watchdog";  break;
+    case ESP_RST_TASK_WDT: why = "task watchdog"; break;
+    case ESP_RST_WDT:      why = "watchdog";      break;
+    case ESP_RST_BROWNOUT: why = "brownout";      break;
+    default: break;                               // штатний старт: живлення, кнопка, програмний рестарт
+  }
+  if (why) { char m[48]; snprintf(m, sizeof(m), TR("Збій, рестарт: %s", "Fault, restart: %s"), why); logError(m); }
+
   oledInit();
   buttonsInit();
   spLoad();              // відновити збережені напругу/струм/вихід з NVS
@@ -32,12 +45,7 @@ void setup() {
   server.begin();
 
   mqttConfigLoad();
-  if (mqttOn()) {
-    mqtt.setServer(mqttHost.c_str(), mqttPort);
-    mqtt.setBufferSize(2048);
-    mqtt.setSocketTimeout(2);            // не зависати надовго на недоступному брокері
-    mqtt.setCallback(mqttCallback);
-  }
+  mqttBegin();           // MQTT у власній задачі: недоступний брокер не зупиняє loop() (CAN, веб, OLED)
 
   delay(500);
   resendSetpoints();   // початкові значення
@@ -53,11 +61,6 @@ void loop() {
   // При зміні кількості онлайн-модулів перерахувати ліміт струму на модуль
   static int prevUnits = -1;
   if (ag.count != prevUnits) { prevUnits = ag.count; if (ag.count > 0) applyCurrent(spCurrent); }
-
-  // Публікуємо per-unit (фазні) сенсори для щойно виявлених модулів
-  if (mqttOn() && mqtt.connected())
-    for (int i = 1; i <= MAX_UNITS; i++)
-      if (unitPresent(i) && !discPublished[i]) publishUnitDiscovery(i);
 
   buttonsPoll();
   wifiTick();
@@ -75,6 +78,5 @@ void loop() {
 
   if (spDirty && now - spDirtyAt > 1500) { spDirty = false; spSave(); }  // відкладене збереження в NVS
 
-  if (mqttOn()) { mqttReconnect(); mqtt.loop(); }
   ws.cleanupClients();
 }
